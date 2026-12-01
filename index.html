@@ -49,6 +49,20 @@ tfoot td{background:var(--tint);font-weight:600}
 .selo.ok{background:var(--ok-fundo);color:var(--ok-texto)}
 .selo.at{background:var(--atencao-fundo);color:var(--atencao-texto);border:1px solid var(--atencao-borda)}
 .nota{color:var(--azul-claro);font-size:12px;margin:6px 0 0}
+.topo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.abas button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.abas button.ativa{color:var(--blue);border-bottom-color:var(--cyan)}
+.acoes{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:8px}
+.btn2{background:var(--navy);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn2:hover{background:var(--blue)} .btn2.sec{background:#fff;color:var(--marinho);border:1px solid var(--line)} .btn2.sec:hover{background:var(--tint)}
+.cab{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:10px}.cab h2{margin:0;margin-right:auto}
+.mini{font-size:12px;color:var(--azul-claro);display:flex;gap:6px;align-items:center}
+.mini select,.mini input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;color:var(--ink)}
+table.resumo td:first-child{font-family:'IBM Plex Sans',sans-serif;font-weight:500;color:var(--marinho);position:sticky;left:0;background:inherit}
+table.resumo tbody tr{background:#fff} table.resumo tbody tr:nth-child(even){background:var(--zebra)}
+table.resumo tr.pct td{color:var(--azul-claro);font-style:italic}
+td.tot{background:var(--tint);font-weight:600}
+.alto{max-height:560px;overflow:auto} .alto th{position:sticky;top:0}
 #vazio{text-align:center;color:var(--muted);padding:50px 10px}
 </style>
 </head>
@@ -69,14 +83,31 @@ tfoot td{background:var(--tint);font-weight:600}
 <main>
   <div id="vazio">Nenhum dado carregado ainda.</div>
   <div id="conteudo" style="display:none">
-    <div class="card"><h2>Arquivos identificados</h2><div class="arq" id="arqs"></div>
-      <p class="nota">Regras: implantações com Execução = VCG, matrícula com a referência mais antiga. Faturamento e arrecadação contam a partir do mês da implantação (≥). Indireto só DSC_CLASSE = LIGAÇÕES DE ÁGUA. Arrecadação pelo mês da Data Crédito, soma de Val. Autenticado.</p></div>
-    <div class="kpis" id="kpis"></div>
-    <div class="grid2">
-      <div class="card"><h2>Clientes e economias faturadas por mês</h2><div class="graf"><canvas id="gCli"></canvas></div></div>
-      <div class="card"><h2>Faturamento direto, indireto e arrecadação (R$)</h2><div class="graf"><canvas id="gVal"></canvas></div></div>
+    <div class="topo">
+      <nav class="abas"><button class="ativa" data-aba="abaResumo">Resumo</button><button data-aba="abaDados">Dados</button></nav>
+      <div class="acoes"><button class="btn2" id="btnExcel">⬇ Baixar Excel (análise completa)</button><button class="btn2 sec" id="btnCsv">⬇ Base matrícula × mês (CSV)</button></div>
     </div>
-    <div class="card"><h2>Evolução mês a mês</h2><div class="tab-wrap"><table id="tab"></table></div></div>
+    <section class="aba" id="abaResumo">
+      <div class="kpis" id="kpis"></div>
+      <div class="card"><div class="cab"><h2>Evolução mês a mês</h2>
+        <label class="mini">Visão <select id="visao"><option value="mes">Valor do mês</option><option value="acum">Acumulado até o mês</option></select></label></div>
+        <div class="tab-wrap"><table id="tabResumo" class="resumo"></table></div>
+        <p class="nota">Clientes faturados = matrículas com faturamento &gt; 0 no mês. No acumulado, clientes = matrículas distintas que já faturaram até o mês. % de clientes sobre as implantações acumuladas até o mês. Coluna "Acumulado" = posição no último mês.</p></div>
+      <div class="grid2">
+        <div class="card"><h2>Clientes faturados por mês</h2><div class="graf"><canvas id="gCli"></canvas></div></div>
+        <div class="card"><h2>Faturamento direto, indireto e arrecadação (R$)</h2><div class="graf"><canvas id="gVal"></canvas></div></div>
+      </div>
+    </section>
+    <section class="aba" id="abaDados" style="display:none">
+      <div class="card"><h2>Arquivos identificados</h2><div class="arq" id="arqs"></div>
+        <p class="nota">Regras: implantações com Execção = VCG, matrícula com a referência mais antiga. Faturamento e arrecadação contam a partir do mês da implantação (≥). Indireto só DSC_CLASSE = LIGAÇÕES DE ÁGUA. Arrecadação pelo mês da Data Crédito, soma de Val. Autenticado.</p></div>
+      <div class="card"><div class="cab"><h2>Matrícula a matrícula</h2>
+        <label class="mini">Ver <select id="modoDados"><option value="base">Matrícula × mês</option><option value="impl">Uma linha por matrícula</option></select></label>
+        <label class="mini">Matrícula <input id="busca" placeholder="buscar…" inputmode="numeric"></label>
+        <span class="nota" id="infoDados"></span></div>
+        <div class="tab-wrap alto"><table id="tabDados"></table></div>
+        <button class="btn2 sec" id="maisDados" style="display:none;margin-top:10px">Mostrar mais</button></div>
+    </section>
   </div>
 </main>
 <script>
@@ -263,49 +294,190 @@ function preencherFiltros() {
   const refs = [...new Set([...BASE.impl.values()].map(x => x.ref))].sort();
   const s = $("#fRef"), v = s.value; s.innerHTML = `<option value="">Todos</option>` + refs.map(r => `<option value="${r}">${rotMes(r)}</option>`).join(""); s.value = v;
 }
-function render() {
+/* ---------- cálculo: base matrícula × mês ---------- */
+const pct = (a, b) => b ? (a / b * 100).toFixed(1).replace(".", ",") + "%" : "—";
+let CALC = null;
+function calcular() {
   const fc = $("#fCat").value, ft = $("#fTipo").value, fs = $("#fServ").value, fr = $("#fRef").value;
   const sel = new Map();
-  for (const [m, x] of BASE.impl) if ((!fc || String(x.cat) === fc) && (!ft || String(x.tipo) === ft) && (!fs || String(x.serv) === fs) && (!fr || x.ref == fr)) sel.set(m, x.ref);
-  const M = new Map(); const g = k => { if (!M.has(k)) M.set(k, {impl: 0, cli: new Set(), eco: 0, fd: 0, fi: 0, ar: 0}); return M.get(k); };
-  for (const ref of sel.values()) g(ref).impl++;
-  for (const [m, k, f, q] of BASE.fatDir) { const ref = sel.get(m); if (ref == null || k == null || k < ref) continue; const o = g(k); o.fd += f; o.eco += q; if (f > 0) o.cli.add(m); }
-  for (const [m, k, f] of BASE.fatInd) { const ref = sel.get(m); if (ref == null || k == null || k < ref) continue; g(k).fi += f; }
-  for (const [m, k, v] of BASE.arrec) { const ref = sel.get(m); if (ref == null || k == null || k < ref) continue; g(k).ar += v; }
-  const meses = [...M.keys()].sort((a, b) => a - b); let acum = 0;
-  const linhas = meses.map(k => { const o = M.get(k); acum += o.impl; return {k, impl: o.impl, acum, cli: o.cli.size, eco: o.eco, fd: o.fd, fi: o.fi, ar: o.ar}; });
-  const tot = linhas.reduce((t, l) => (t.impl += l.impl, t.fd += l.fd, t.fi += l.fi, t.ar += l.ar, t), {impl: 0, fd: 0, fi: 0, ar: 0});
-  const ult = [...linhas].reverse().find(l => l.cli) || {cli: 0, eco: 0, k: null};
-  const cliTot = new Set(); for (const [m, k, f] of BASE.fatDir) { const ref = sel.get(m); if (ref != null && k >= ref && f > 0) cliTot.add(m); }
+  for (const [m, x] of BASE.impl) if ((!fc || String(x.cat) === fc) && (!ft || String(x.tipo) === ft) && (!fs || String(x.serv) === fs) && (!fr || x.ref == fr)) sel.set(m, x);
+  // uma linha por matrícula + mês (só meses >= mês da implantação)
+  const mm = new Map(); const g = (m, k) => { const ch = m + "|" + k; let o = mm.get(ch); if (!o) mm.set(ch, o = {m, k, fd: 0, eco: 0, fi: 0, ar: 0}); return o; };
+  for (const [m, k, f, q] of BASE.fatDir) { const x = sel.get(m); if (x && k >= x.ref) { const o = g(m, k); o.fd += f; o.eco += q; } }
+  for (const [m, k, f] of BASE.fatInd) { const x = sel.get(m); if (x && k >= x.ref) g(m, k).fi += f; }
+  for (const [m, k, v] of BASE.arrec) { const x = sel.get(m); if (x && k >= x.ref) g(m, k).ar += v; }
+  const base = [...mm.values()].sort((a, b) => a.m.localeCompare(b.m, undefined, {numeric: true}) || a.k - b.k);
+  // por matrícula: primeiro mês com faturamento / arrecadação
+  const prim = new Map();
+  for (const r of base) { let p = prim.get(r.m); if (!p) prim.set(r.m, p = {d: 0, i: 0, a: 0, fd: 0, eco: 0, fi: 0, ar: 0});
+    if (r.fd > 0 && !p.d) p.d = r.k; if (r.fi > 0 && !p.i) p.i = r.k; if (r.ar > 0 && !p.a) p.a = r.k;
+    p.fd += r.fd; p.eco += r.eco; p.fi += r.fi; p.ar += r.ar; }
+  const impl = [...sel].map(([m, x]) => ({m, ...x, ...(prim.get(m) || {d: 0, i: 0, a: 0, fd: 0, eco: 0, fi: 0, ar: 0})}))
+    .sort((a, b) => a.m.localeCompare(b.m, undefined, {numeric: true}));
+  // resumo por mês
+  const meses = [...new Set([...impl.map(x => x.ref), ...base.map(r => r.k)])].sort((a, b) => a - b);
+  const M = new Map(meses.map(k => [k, {impl: 0, cliD: 0, eco: 0, fd: 0, cliI: 0, fi: 0, cliA: 0, ar: 0, novD: 0, novI: 0, novA: 0}]));
+  for (const x of impl) { M.get(x.ref).impl++; if (x.d) M.get(x.d).novD++; if (x.i) M.get(x.i).novI++; if (x.a) M.get(x.a).novA++; }
+  for (const r of base) { const o = M.get(r.k); o.eco += r.eco; o.fd += r.fd; o.fi += r.fi; o.ar += r.ar; if (r.fd > 0) o.cliD++; if (r.fi > 0) o.cliI++; if (r.ar > 0) o.cliA++; }
+  let ac = {impl: 0, novD: 0, novI: 0, novA: 0, eco: 0, fd: 0, fi: 0, ar: 0};
+  const col = meses.map(k => { const o = M.get(k); for (const c in ac) ac[c] += o[c]; return {k, mes: o, acum: {...ac}}; });
+  CALC = {sel, base, impl, col, tot: ac};
+}
+
+/* Linhas do resumo: [rótulo, valor no mês, valor acumulado até o mês, formato, total final] */
+const LINHAS = [
+  ["Implantações", c => c.mes.impl, c => c.acum.impl, fmtN, "impl"],
+  ["Clientes faturados – direta água", c => c.mes.cliD, c => c.acum.novD, fmtN, "cliD"],
+  ["% clientes faturados direta ÷ implantações acum.", c => pct(c.mes.cliD, c.acum.impl), c => pct(c.acum.novD, c.acum.impl), null, "pD"],
+  ["Economias faturadas – direta água", c => c.mes.eco, c => c.acum.eco, fmtN, "eco"],
+  ["Faturamento bruto direto água", c => c.mes.fd, c => c.acum.fd, fmtR, "fd"],
+  ["Clientes faturados – indireta água", c => c.mes.cliI, c => c.acum.novI, fmtN, "cliI"],
+  ["% clientes faturados indireta ÷ implantações acum.", c => pct(c.mes.cliI, c.acum.impl), c => pct(c.acum.novI, c.acum.impl), null, "pI"],
+  ["Faturamento bruto indireto água", c => c.mes.fi, c => c.acum.fi, fmtR, "fi"],
+  ["Clientes com arrecadação", c => c.mes.cliA, c => c.acum.novA, fmtN, "cliA"],
+  ["Arrecadação (Val. Autenticado)", c => c.mes.ar, c => c.acum.ar, fmtR, "ar"],
+  ["% arrecadação ÷ faturamento direto", c => pct(c.mes.ar, c.mes.fd), c => pct(c.acum.ar, c.acum.fd), null, "pA"],
+];
+
+function render() {
+  calcular();
+  const {col, tot, impl} = CALC;
   $("#vazio").style.display = "none"; $("#conteudo").style.display = "";
+  const cliD = impl.filter(x => x.d).length, cliI = impl.filter(x => x.i).length;
   $("#kpis").innerHTML = [
-    ["Matrículas implantadas (VCG)", fmtN(sel.size)],
-    ["Já faturadas após implantação", fmtN(cliTot.size) + (sel.size ? ` (${(cliTot.size / sel.size * 100).toFixed(1).replace(".", ",")}%)` : "")],
-    ["Clientes faturados · " + rotMes(ult.k), fmtN(ult.cli)],
-    ["Economias faturadas · " + rotMes(ult.k), fmtN(ult.eco)],
-    ["Faturamento direto acumulado", fmtR(tot.fd)],
-    ["Faturamento indireto acumulado", fmtR(tot.fi)],
-    ["Arrecadação acumulada", fmtR(tot.ar)],
-    ["Arrecadação ÷ fat. direto", tot.fd ? (tot.ar / tot.fd * 100).toFixed(1).replace(".", ",") + "%" : "—"],
+    ["Implantações VCG", fmtN(tot.impl)],
+    ["Clientes já faturados – direta", fmtN(cliD) + " · " + pct(cliD, tot.impl)],
+    ["Clientes já faturados – indireta", fmtN(cliI) + " · " + pct(cliI, tot.impl)],
+    ["Economias faturadas (soma dos meses)", fmtN(tot.eco)],
+    ["Faturamento direto", fmtR(tot.fd)],
+    ["Faturamento indireto", fmtR(tot.fi)],
+    ["Arrecadação", fmtR(tot.ar)],
+    ["Arrecadação ÷ fat. direto", pct(tot.ar, tot.fd)],
   ].map(([r, v]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div></div>`).join("");
-  const cel = (v, f) => `<td class="${v < 0 ? "neg" : ""}">${f(v)}</td>`;
-  $("#tab").innerHTML = `<thead><tr><th>Mês</th><th>Implantações no mês</th><th>Implantações acumuladas</th><th>Clientes faturados</th><th>Economias faturadas</th><th>Fat. bruto direto</th><th>Fat. bruto indireto</th><th>Arrecadação</th><th>Arrec. ÷ fat. direto</th></tr></thead><tbody>`
-    + linhas.map(l => `<tr><td>${rotMes(l.k)}</td>${cel(l.impl, fmtN)}${cel(l.acum, fmtN)}${cel(l.cli, fmtN)}${cel(l.eco, fmtN)}${cel(l.fd, fmtR)}${cel(l.fi, fmtR)}${cel(l.ar, fmtR)}<td>${l.fd ? (l.ar / l.fd * 100).toFixed(1).replace(".", ",") + "%" : "—"}</td></tr>`).join("")
-    + `</tbody><tfoot><tr><td>Total</td>${cel(tot.impl, fmtN)}<td></td><td></td><td></td>${cel(tot.fd, fmtR)}${cel(tot.fi, fmtR)}${cel(tot.ar, fmtR)}<td>${tot.fd ? (tot.ar / tot.fd * 100).toFixed(1).replace(".", ",") + "%" : "—"}</td></tr></tfoot>`;
-  const lab = linhas.map(l => rotMes(l.k));
-  const base = {responsive: true, maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+  renderResumo(); renderDados(); renderGraficos();
+}
+function renderResumo() {
+  const {col} = CALC, visao = $("#visao").value, ult = col[col.length - 1];
+  const fmt = (f, v) => f ? f(v) : v;
+  $("#tabResumo").innerHTML = `<thead><tr><th>Indicador</th>${col.map(c => `<th>${rotMes(c.k)}</th>`).join("")}<th>Acumulado</th></tr></thead><tbody>`
+    + LINHAS.map(([rot, fm, fa, f]) => `<tr${f ? "" : ' class="pct"'}><td>${rot}</td>${col.map(c => `<td>${fmt(f, visao === "acum" ? fa(c) : fm(c))}</td>`).join("")}<td class="tot">${ult ? fmt(f, fa(ult)) : "—"}</td></tr>`).join("")
+    + `</tbody>`;
+}
+let paginaDados = 300;
+function renderDados() {
+  const busca = ($("#busca").value || "").replace(/\D/g, "").replace(/^0+/, "");
+  const modo = $("#modoDados").value;
+  const rows = modo === "base" ? CALC.base : CALC.impl;
+  const f = busca ? rows.filter(r => r.m.includes(busca)) : rows;
+  const x = m => CALC.sel.get(m);
+  const mostra = f.slice(0, paginaDados);
+  if (modo === "base") {
+    $("#tabDados").innerHTML = `<thead><tr><th>Matrícula</th><th>Categoria</th><th>Tipo OS</th><th>Serviço</th><th>Mês implantação</th><th>Mês</th><th>Fat. direto</th><th>Economias</th><th>Faturado direta</th><th>Fat. indireto</th><th>Faturado indireta</th><th>Arrecadação</th></tr></thead><tbody>`
+      + mostra.map(r => { const i = x(r.m); return `<tr><td>${r.m}</td><td>${i.cat}</td><td>${i.tipo}</td><td>${i.serv}</td><td>${rotMes(i.ref)}</td><td>${rotMes(r.k)}</td><td>${fmtR(r.fd)}</td><td>${fmtN(r.eco)}</td><td>${r.fd > 0 ? 1 : 0}</td><td>${fmtR(r.fi)}</td><td>${r.fi > 0 ? 1 : 0}</td><td>${fmtR(r.ar)}</td></tr>`; }).join("") + `</tbody>`;
+  } else {
+    $("#tabDados").innerHTML = `<thead><tr><th>Matrícula</th><th>Categoria</th><th>Tipo OS</th><th>Serviço</th><th>Mês implantação</th><th>1º mês fat. direta</th><th>1º mês fat. indireta</th><th>1º mês arrecadação</th><th>Fat. direto total</th><th>Economias (soma)</th><th>Fat. indireto total</th><th>Arrecadação total</th></tr></thead><tbody>`
+      + mostra.map(r => `<tr><td>${r.m}</td><td>${r.cat}</td><td>${r.tipo}</td><td>${r.serv}</td><td>${rotMes(r.ref)}</td><td>${r.d ? rotMes(r.d) : "—"}</td><td>${r.i ? rotMes(r.i) : "—"}</td><td>${r.a ? rotMes(r.a) : "—"}</td><td>${fmtR(r.fd)}</td><td>${fmtN(r.eco)}</td><td>${fmtR(r.fi)}</td><td>${fmtR(r.ar)}</td></tr>`).join("") + `</tbody>`;
+  }
+  $("#infoDados").textContent = `${fmtN(f.length)} linha(s)` + (f.length > mostra.length ? ` · mostrando ${fmtN(mostra.length)} — o arquivo Excel traz todas` : "");
+  $("#maisDados").style.display = f.length > mostra.length ? "" : "none";
+}
+function renderGraficos() {
+  const {col} = CALC, lab = col.map(c => rotMes(c.k));
+  const base = {responsive: true, maintainAspectRatio: false, animation: {duration: 300}, interaction: {mode: "index", intersect: false},
     plugins: {legend: {labels: {color: "#1f2d3d", boxWidth: 12}}, tooltip: {backgroundColor: "#05050D", borderColor: "#394D73", borderWidth: 1}},
     scales: {x: {grid: {color: "#dbe4ec"}, ticks: {color: "#1f2d3d"}}, y: {grid: {color: "#dbe4ec"}, ticks: {color: "#1f2d3d"}, beginAtZero: true}}};
   Object.values(grafs).forEach(c => c.destroy());
   grafs.cli = new Chart($("#gCli"), {data: {labels: lab, datasets: [
-    {type: "bar", label: "Clientes faturados", data: linhas.map(l => l.cli), backgroundColor: "#1A2740"},
-    {type: "bar", label: "Economias faturadas", data: linhas.map(l => l.eco), backgroundColor: "#A7B5CB"},
-    {type: "line", label: "Implantações acumuladas", data: linhas.map(l => l.acum), borderColor: "#16a5b8", backgroundColor: "#16a5b8", tension: .25}]}, options: base});
+    {type: "bar", label: "Clientes faturados direta", data: col.map(c => c.mes.cliD), backgroundColor: "#1A2740"},
+    {type: "bar", label: "Clientes faturados indireta", data: col.map(c => c.mes.cliI), backgroundColor: "#A7B5CB"},
+    {type: "line", label: "Implantações acumuladas", data: col.map(c => c.acum.impl), borderColor: "#16a5b8", backgroundColor: "#16a5b8", tension: .25}]}, options: base});
   grafs.val = new Chart($("#gVal"), {data: {labels: lab, datasets: [
-    {type: "bar", label: "Fat. direto", data: linhas.map(l => l.fd), backgroundColor: "#1A2740"},
-    {type: "bar", label: "Fat. indireto", data: linhas.map(l => l.fi), backgroundColor: "#A7B5CB"},
-    {type: "line", label: "Arrecadação", data: linhas.map(l => l.ar), borderColor: "#E8710A", backgroundColor: "#E8710A", tension: .25}]},
+    {type: "bar", label: "Fat. direto", data: col.map(c => c.mes.fd), backgroundColor: "#1A2740"},
+    {type: "bar", label: "Fat. indireto", data: col.map(c => c.mes.fi), backgroundColor: "#A7B5CB"},
+    {type: "line", label: "Arrecadação", data: col.map(c => c.mes.ar), borderColor: "#E8710A", backgroundColor: "#E8710A", tension: .25}]},
     options: {...base, plugins: {...base.plugins, tooltip: {...base.plugins.tooltip, callbacks: {label: c => c.dataset.label + ": " + fmtR(c.parsed.y)}}}}});
+}
+
+/* ---------- download Excel: Resumo com fórmulas + bases para conferir ---------- */
+function carregaXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((ok, falha) => { const s = document.createElement("script"); s.src = XLSX_URL; s.onload = ok; s.onerror = () => falha(new Error("não consegui carregar a biblioteca do Excel")); document.head.appendChild(s); });
+}
+const LIM_EXCEL = 1048000;
+async function baixarExcel() {
+  const st = $("#status"); st.className = ""; st.textContent = "Montando o Excel…"; await new Promise(z => setTimeout(z, 30));
+  try {
+    await carregaXlsx();
+    const {base, impl, col} = CALC;
+    if (base.length > LIM_EXCEL) { st.className = "erro"; st.textContent = `A base tem ${fmtN(base.length)} linhas, acima do limite do Excel. Use o filtro ou baixe a base em CSV.`; return; }
+    const U = XLSX.utils, wb = U.book_new();
+    // Implantacoes: A Matrícula B Categoria C TipoOS D Serviço E Mês impl. (texto) F AnoMês impl G 1º direta H 1º indireta I 1º arrec. J..M totais
+    const ih = ["Matrícula", "Categoria", "Tipo OS", "Serviço", "Mês implantação", "AnoMês implantação", "1º AnoMês fat. direta", "1º AnoMês fat. indireta", "1º AnoMês arrecadação", "Fat. direto total", "Economias (soma meses)", "Fat. indireto total", "Arrecadação total"];
+    const wsI = U.aoa_to_sheet([ih, ...impl.map(r => [r.m, r.cat, r.tipo, r.serv, rotMes(r.ref), r.ref, r.d || "", r.i || "", r.a || "", r.fd, r.eco, r.fi, r.ar])]);
+    // Base: A Matrícula B Categoria C TipoOS D Serviço E AnoMês impl F Mês (texto) G AnoMês H Fat direto I Economias J Faturado direta K Fat indireto L Faturado indireta M Arrecadação N Arrecadou
+    const bh = ["Matrícula", "Categoria", "Tipo OS", "Serviço", "AnoMês implantação", "Mês", "AnoMês", "Fat. bruto direto água", "Economias faturadas", "Faturado direta (1/0)", "Fat. bruto indireto água", "Faturado indireta (1/0)", "Arrecadação", "Arrecadou (1/0)"];
+    const wsB = U.aoa_to_sheet([bh, ...base.map(r => { const i = CALC.sel.get(r.m); return [r.m, i.cat, i.tipo, i.serv, i.ref, rotMes(r.k), r.k, r.fd, r.eco, r.fd > 0 ? 1 : 0, r.fi, r.fi > 0 ? 1 : 0, r.ar, r.ar > 0 ? 1 : 0]; })]);
+    // Resumo: linha 1 meses, linha 2 AnoMês (usado nas fórmulas); dois blocos: mensal e acumulado
+    const nI = impl.length + 1, nB = base.length + 1;
+    const rI = c => `Implantacoes!$${c}$2:$${c}$${nI}`, rB = c => `Base!$${c}$2:$${c}$${nB}`;
+    const L = i => U.encode_col(i);
+    const ws = {}; const put = (r, c, v, f, z) => { const cel = {t: typeof v === "number" ? "n" : "s", v}; if (f) cel.f = f; if (z) cel.z = z; ws[U.encode_cell({r, c})] = cel; };
+    put(0, 0, "Indicador"); put(1, 0, "AnoMês →");
+    col.forEach((c, j) => { put(0, j + 1, rotMes(c.k)); put(1, j + 1, c.k); });
+    const cT = col.length + 1; put(0, cT, "Acumulado");
+    const FM = { // fórmula mensal por indicador (x = coluna, linha 2 = AnoMês)
+      impl: x => `COUNTIFS(${rI("F")},${x}$2)`, cliD: x => `COUNTIFS(${rB("G")},${x}$2,${rB("J")},1)`, eco: x => `SUMIFS(${rB("I")},${rB("G")},${x}$2)`,
+      fd: x => `SUMIFS(${rB("H")},${rB("G")},${x}$2)`, cliI: x => `COUNTIFS(${rB("G")},${x}$2,${rB("L")},1)`, fi: x => `SUMIFS(${rB("K")},${rB("G")},${x}$2)`,
+      cliA: x => `COUNTIFS(${rB("G")},${x}$2,${rB("N")},1)`, ar: x => `SUMIFS(${rB("M")},${rB("G")},${x}$2)`};
+    const FA = { // acumulado até o mês; clientes = matrículas distintas que já faturaram
+      impl: x => `COUNTIFS(${rI("F")},"<="&${x}$2)`, cliD: x => `COUNTIFS(${rI("G")},"<="&${x}$2,${rI("G")},">0")`, eco: x => `SUMIFS(${rB("I")},${rB("G")},"<="&${x}$2)`,
+      fd: x => `SUMIFS(${rB("H")},${rB("G")},"<="&${x}$2)`, cliI: x => `COUNTIFS(${rI("H")},"<="&${x}$2,${rI("H")},">0")`, fi: x => `SUMIFS(${rB("K")},${rB("G")},"<="&${x}$2)`,
+      cliA: x => `COUNTIFS(${rI("I")},"<="&${x}$2,${rI("I")},">0")`, ar: x => `SUMIFS(${rB("M")},${rB("G")},"<="&${x}$2)`};
+    const PCT = {pD: ["cliD", "impl"], pI: ["cliI", "impl"], pA: ["ar", "fd"]};
+    const blocos = [["MENSAL", 3, FM, "mes"], ["ACUMULADO ATÉ O MÊS", 3 + LINHAS.length + 2, FA, "acum"]];
+    for (const [titulo, r0, F, lado] of blocos) {
+      put(r0 - 1, 0, titulo);
+      const linhaDe = {}; LINHAS.forEach(([rot, , , , id], i) => linhaDe[id] = r0 + i + 1);
+      LINHAS.forEach(([rot, , , f, id], i) => {
+        const r = r0 + i; put(r, 0, rot);
+        const z = f === fmtR ? '"R$" #,##0.00' : f ? "#,##0" : "0.0%";
+        const cols = [...col.map((c, j) => [j + 1, c]), [cT, col[col.length - 1]]];
+        for (const [j, c] of cols) {
+          if (!c) continue; const x = j === cT ? L(cT - 1) : L(j); const ref = j === cT ? FA : F; const src = j === cT ? c.acum : c[lado];
+          if (PCT[id]) { const [a, b] = PCT[id]; const ra = linhaDe[a], rb = linhaDe[b], la = L(j);
+            const va = (j === cT || lado === "acum") ? valAcum(a, c) : c.mes[MAPA[a]], vb = (id === "pA" ? ((j === cT || lado === "acum") ? c.acum.fd : c.mes.fd) : c.acum.impl);
+            const fb = id === "pA" ? `${la}${rb}` : (lado === "mes" && j !== cT ? `${FA.impl(la)}` : `${la}${rb}`);
+            put(r, j, vb ? va / vb : 0, `IFERROR(${la}${ra}/${fb},0)`, z);
+          } else put(r, j, (j === cT || lado === "acum") ? valAcum(id, c) : c.mes[MAPA[id]], ref[id](x).replace(new RegExp(`${x}\\$2`, "g"), j === cT ? `${L(cT - 1)}$2` : `${x}$2`), z);
+        }
+      });
+    }
+    ws["!ref"] = U.encode_range({s: {r: 0, c: 0}, e: {r: 3 + 2 * LINHAS.length + 3, c: cT}});
+    ws["!cols"] = [{wch: 48}, ...col.map(() => ({wch: 13})), {wch: 14}];
+    const regras = [["Regras usadas"], ["Implantações: Execção = VCG; cada matrícula com a referência (mês) mais antiga; linhas de total do Power BI descartadas."],
+      ["Faturamento direto: só matrículas das implantações, AnoMês >= mês da implantação. Cliente faturado = Fat. bruto direto > 0 no mês."],
+      ["Faturamento indireto: DSC_CLASSE = LIGAÇÕES DE ÁGUA, AnoMês >= mês da implantação. Cliente faturado = Fat. bruto indireto > 0."],
+      ["Arrecadação: Nº Ligação = matrícula, mês da Data Crédito >= mês da implantação, soma de Val. Autenticado."],
+      ["Acumulado de clientes: matrículas distintas que já faturaram até o mês (coluna 1º AnoMês da aba Implantacoes)."],
+      ["Filtros aplicados: " + ["Categoria " + ($("#fCat").value || "todas"), "Tipo OS " + ($("#fTipo").value || "todos"), "Serviço " + ($("#fServ").value || "todos"), "Mês implantação " + ($("#fRef").value ? rotMes(+$("#fRef").value) : "todos")].join(" · ")],
+      ["Gerado em " + new Date().toLocaleString("pt-BR")]];
+    U.book_append_sheet(wb, ws, "Resumo");
+    U.book_append_sheet(wb, wsB, "Base");
+    U.book_append_sheet(wb, wsI, "Implantacoes");
+    U.book_append_sheet(wb, U.aoa_to_sheet(regras), "Regras");
+    wsB["!autofilter"] = {ref: wsB["!ref"]}; wsI["!autofilter"] = {ref: wsI["!ref"]};
+    XLSX.writeFile(wb, `evolucao_vcg_${new Date().toISOString().slice(0, 10)}.xlsx`, {compression: true});
+    st.textContent = `Excel baixado: ${fmtN(impl.length)} matrículas · ${fmtN(base.length)} linhas matrícula × mês.`;
+  } catch (e) { st.className = "erro"; st.textContent = "Erro ao montar o Excel: " + e.message; }
+}
+const MAPA = {impl: "impl", cliD: "cliD", eco: "eco", fd: "fd", cliI: "cliI", fi: "fi", cliA: "cliA", ar: "ar"};
+const valAcum = (id, c) => ({impl: c.acum.impl, cliD: c.acum.novD, eco: c.acum.eco, fd: c.acum.fd, cliI: c.acum.novI, fi: c.acum.fi, cliA: c.acum.novA, ar: c.acum.ar})[id];
+function baixarCsv() {
+  const sep = ";", n = v => typeof v === "number" ? String(v).replace(".", ",") : String(v ?? "");
+  const linhas = [["Matrícula", "Categoria", "Tipo OS", "Serviço", "AnoMês implantação", "AnoMês", "Fat. bruto direto água", "Economias faturadas", "Faturado direta (1/0)", "Fat. bruto indireto água", "Faturado indireta (1/0)", "Arrecadação", "Arrecadou (1/0)"].join(sep)];
+  for (const r of CALC.base) { const i = CALC.sel.get(r.m); linhas.push([r.m, i.cat, i.tipo, i.serv, i.ref, r.k, r.fd, r.eco, r.fd > 0 ? 1 : 0, r.fi, r.fi > 0 ? 1 : 0, r.ar, r.ar > 0 ? 1 : 0].map(n).join(sep)); }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + linhas.join("\r\n")], {type: "text/csv;charset=utf-8"}));
+  a.download = `base_vcg_matricula_mes_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 /* ---------- pasta ---------- */
@@ -315,6 +487,16 @@ $("#btnPasta").onclick = async () => { const r = await pasta.escolher(); if (r) 
 $("#btnClassico").onclick = async () => { const r = await pasta.escolherClassico(); if (r) processa(r); };
 if (!pasta.suportado()) $("#btnClassico").style.display = "";
 ["#fCat", "#fTipo", "#fServ", "#fRef"].forEach(s => $(s).onchange = () => BASE && render());
+$("#visao").onchange = () => CALC && renderResumo();
+$("#modoDados").onchange = () => { paginaDados = 300; CALC && renderDados(); };
+$("#busca").oninput = () => { paginaDados = 300; CALC && renderDados(); };
+$("#maisDados").onclick = () => { paginaDados += 1000; renderDados(); };
+document.querySelectorAll(".abas button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".abas button").forEach(x => x.classList.toggle("ativa", x === b));
+  document.querySelectorAll(".aba").forEach(x => x.style.display = x.id === b.dataset.aba ? "" : "none");
+});
+$("#btnExcel").onclick = () => CALC && baixarExcel();
+$("#btnCsv").onclick = () => CALC && baixarCsv();
 pasta.reconectarAoAbrir(processa, "#btnPasta");
 </script>
 </body>
