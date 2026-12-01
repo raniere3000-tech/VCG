@@ -6,7 +6,6 @@
 <title>Evolução VCG</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="assets/pasta-conectada.js"></script>
 <style>
@@ -82,111 +81,180 @@ tfoot td{background:var(--tint);font-weight:600}
 </main>
 <script>
 const $ = s => document.querySelector(s);
-const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const chaveMat = v => { const d = String(v ?? "").replace(/\.0+$/, "").replace(/\D/g, "").replace(/^0+/, ""); return d || null; };
-const MESES = {jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12,feb:2,apr:4,may:5,aug:8,sep:9,oct:10,dec:12};
-function ym(v) {
-  if (v == null || v === "") return null;
-  if (v instanceof Date && !isNaN(v)) return v.getFullYear() * 100 + v.getMonth() + 1;
-  if (typeof v === "number") {
-    if (v > 190001 && v < 210013) return Math.floor(v);                       // 202605
-    if (v > 20000 && v < 80000) { const d = XLSX.SSF.parse_date_code(v); return d.y * 100 + d.m; } // serial Excel
-    return null;
-  }
-  const s = String(v).trim().toLowerCase();
-  let m;
-  if ((m = s.match(/^(\d{4})[-\/]?(\d{1,2})$/))) return +m[1] * 100 + +m[2];              // 2026-05 / 202605
-  if ((m = s.match(/^(\d{1,2})[-\/](\d{4})$/))) return +m[2] * 100 + +m[1];               // 05/2026
-  if ((m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/))) { const a = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return a * 100 + +m[2]; } // dd/mm/aaaa
-  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return +m[1] * 100 + +m[2];
-  if ((m = s.match(/^([a-zç]{3})[a-zç]*[-\/ ]+(?:de )?(\d{2,4})$/)) && MESES[m[1]]) { const a = +m[2] < 100 ? 2000 + +m[2] : +m[2]; return a * 100 + MESES[m[1]]; }
-  return null;
-}
-const num = v => { if (typeof v === "number") return v; if (v == null || v === "") return 0;
-  let s = String(v).replace(/[R$\s]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); const n = parseFloat(s); return isNaN(n) ? 0 : n; };
 const rotMes = k => k ? String(k % 100).padStart(2, "0") + "/" + Math.floor(k / 100) : "—";
 const fmtN = n => n.toLocaleString("pt-BR", {maximumFractionDigits: 0});
 const fmtR = n => n.toLocaleString("pt-BR", {style: "currency", currency: "BRL", maximumFractionDigits: 0});
 
-/* ---------- identificação pelas colunas ---------- */
-const TIPOS = {
-  impl: {nome: "Implantações", exige: ["matricula", "referencia", "execcao|execucao|exec"]},
-  fatInd: {nome: "Faturamento indireto", exige: ["numligacao", "dscclasse", "faturamentobrutoindiretaagua"]},
-  fatDir: {nome: "Faturamento direto", exige: ["numligacao", "faturamentobrutodiretaagua", "qtdecofatagua"], proibe: ["dscclasse"]},
-  arrec: {nome: "Arrecadação", exige: ["nligacao|noligacao|numligacao", "datacredito", "valautenticado"]},
-};
-function acharCol(cols, alt) { const ops = alt.split("|"); return cols.findIndex(c => ops.some(o => c === o)) >= 0 ? cols.findIndex(c => ops.some(o => c === o)) : cols.findIndex(c => ops.some(o => c.startsWith(o))); }
-function identificar(cols) {
-  for (const [t, d] of Object.entries(TIPOS)) {
-    if (d.proibe && d.proibe.some(p => cols.includes(p))) continue;
-    if (d.exige.every(e => acharCol(cols, e) >= 0)) return t;
-  }
-  return null;
-}
-function lerPlanilhas(buf, nome) {
-  const out = [];
-  let wb;
-  if (/\.(csv|txt)$/i.test(nome)) {
-    let txt = new TextDecoder("utf-8").decode(buf);
-    if (txt.includes("\uFFFD")) txt = new TextDecoder("windows-1252").decode(buf);
-    wb = XLSX.read(txt.replace(/^\uFEFF/, ""), {type: "string", raw: true, dense: true});
-  } else wb = XLSX.read(buf, {type: "array", cellDates: true, dense: true});
-  for (const sn of wb.SheetNames) {
-    const linhas = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header: 1, raw: true, defval: null, blankrows: false});
-    for (let h = 0; h < Math.min(15, linhas.length); h++) {
-      const cols = (linhas[h] || []).map(norm); const t = identificar(cols);
-      if (t) { out.push({tipo: t, origem: nome + (wb.SheetNames.length > 1 ? " › " + sn : ""), cols, linhas: linhas.slice(h + 1)}); break; }
+/* ---------- leitura em segundo plano (Web Worker): não trava a página com arquivos grandes ---------- */
+function workerMain() {
+  const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const chaveMat = v => { const d = String(v ?? "").replace(/\.0+$/, "").replace(/\D/g, "").replace(/^0+/, ""); return d || null; };
+  const MESES = {jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12,feb:2,apr:4,may:5,aug:8,sep:9,oct:10,dec:12};
+  function ym(v) {
+    if (v == null || v === "") return null;
+    if (v instanceof Date && !isNaN(v)) return v.getFullYear() * 100 + v.getMonth() + 1;
+    if (typeof v === "number") {
+      if (v > 190001 && v < 210013) return Math.floor(v);
+      if (v > 20000 && v < 80000) { const d = XLSX.SSF.parse_date_code(v); return d.y * 100 + d.m; }
+      return null;
     }
+    const s = String(v).trim().toLowerCase(); let m;
+    if ((m = s.match(/^(\d{4})[-\/]?(\d{1,2})$/))) return +m[1] * 100 + +m[2];
+    if ((m = s.match(/^(\d{1,2})[-\/](\d{4})$/))) return +m[2] * 100 + +m[1];
+    if ((m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/))) { const a = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return a * 100 + +m[2]; }
+    if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return +m[1] * 100 + +m[2];
+    if ((m = s.match(/^([a-zç]{3})[a-zç]*[-\/ ]+(?:de )?(\d{2,4})$/)) && MESES[m[1]]) { const a = +m[2] < 100 ? 2000 + +m[2] : +m[2]; return a * 100 + MESES[m[1]]; }
+    if (/^\d{5}(\.\d+)?$/.test(s)) return ym(+s);
+    return null;
   }
-  return out;
+  const num = v => { if (typeof v === "number") return v; if (v == null || v === "") return 0;
+    let s = String(v).replace(/[R$\s]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); const n = parseFloat(s); return isNaN(n) ? 0 : n; };
+  const TIPOS = {
+    impl: {exige: ["matricula", "referencia", "execcao|execucao|exec"]},
+    fatInd: {exige: ["numligacao", "dscclasse", "faturamentobrutoindiretaagua"]},
+    fatDir: {exige: ["numligacao", "faturamentobrutodiretaagua", "qtdecofatagua"], proibe: ["dscclasse"]},
+    arrec: {exige: ["nligacao|noligacao|numligacao", "datacredito", "valautenticado"]},
+  };
+  function acharCol(cols, alt) { const ops = alt.split("|"); let i = cols.findIndex(c => ops.includes(c)); if (i < 0) i = cols.findIndex(c => ops.some(o => c.startsWith(o))); return i; }
+  function identificar(cols) {
+    for (const [t, d] of Object.entries(TIPOS)) {
+      if (d.proibe && d.proibe.some(p => cols.includes(p))) continue;
+      if (d.exige.every(e => acharCol(cols, e) >= 0)) return t;
+    }
+    return null;
+  }
+  /* Cada tipo guarda só as colunas usadas, já somadas por matrícula + mês. */
+  function consumidor(tipo, cols) {
+    const c = n => acharCol(cols, n), iTot = cols.indexOf("isgrandtotalrowtotal");
+    const tot = r => iTot >= 0 && /^(true|1|verdadeiro)$/i.test(String(r[iTot] ?? ""));
+    const ag = new Map(); let n = 0;
+    const soma = (m, k, vals) => { if (!m || k == null) return; const ch = m + "|" + k; const o = ag.get(ch);
+      if (o) for (let j = 0; j < vals.length; j++) o[2 + j] += vals[j]; else ag.set(ch, [m, k, ...vals]); };
+    let add;
+    if (tipo === "impl") {
+      const iM = c("matricula"), iR = c("referencia"), iE = c("execcao|execucao|exec"), iC = c("categoria"), iT = c("tipoos"), iS = c("servico");
+      add = r => { if (tot(r) || norm(r[iE]) !== "vcg") return; const m = chaveMat(r[iM]), ref = ym(r[iR]); if (!m || !ref) return;
+        const a = ag.get(m); if (!a || ref < a[1]) ag.set(m, [m, ref, r[iC] ?? "—", r[iT] ?? "—", r[iS] ?? "—"]); };
+    } else if (tipo === "fatDir") {
+      const iM = c("numligacao"), iA = c("anomes"), iR = c("referencia"), iF = c("faturamentobrutodiretaagua"), iQ = c("qtdecofatagua");
+      add = r => { if (tot(r)) return; soma(chaveMat(r[iM]), (iA >= 0 ? ym(r[iA]) : null) ?? ym(r[iR]), [num(r[iF]), num(r[iQ])]); };
+    } else if (tipo === "fatInd") {
+      const iM = c("numligacao"), iA = c("anomes"), iR = c("referencia"), iD = c("dscclasse"), iF = c("faturamentobrutoindiretaagua");
+      add = r => { if (tot(r) || norm(r[iD]) !== "ligacoesdeagua") return; soma(chaveMat(r[iM]), (iA >= 0 ? ym(r[iA]) : null) ?? ym(r[iR]), [num(r[iF])]); };
+    } else {
+      const iM = c("nligacao|noligacao|numligacao"), iD = c("datacredito"), iV = c("valautenticado");
+      add = r => { if (tot(r)) return; soma(chaveMat(r[iM]), ym(r[iD]), [num(r[iV])]); };
+    }
+    return {tipo, add: r => { n++; add(r); }, fim: () => ({tipo, linhas: n, dados: [...ag.values()]})};
+  }
+  function separar(l, sep) {
+    if (!l.includes('"')) return l.split(sep);
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < l.length; i++) { const ch = l[i];
+      if (q) { if (ch === '"') { if (l[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true; else if (ch === sep) { out.push(cur); cur = ""; } else cur += ch; }
+    out.push(cur); return out;
+  }
+  async function lerCsv(file, nome, prog) {
+    const amostra = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+    let enc = "utf-8"; try { new TextDecoder("utf-8", {fatal: true}).decode(amostra.subarray(0, amostra.length - 4)); } catch (_) { enc = "windows-1252"; }
+    const dec = new TextDecoder(enc), rd = file.stream().getReader();
+    let resto = "", lidos = 0, nLinha = 0, sep = null, cons = null, ultimo = 0;
+    const linha = l => {
+      if (l.charCodeAt(0) === 0xFEFF) l = l.slice(1);
+      if (!l.trim()) return;
+      if (cons) { cons.add(separar(l, sep)); return; }
+      if (++nLinha > 15) return;
+      const s = [";", "\t", ",", "|"].sort((a, b) => l.split(b).length - l.split(a).length)[0];
+      const t = identificar(separar(l, s).map(norm)); if (t) { sep = s; cons = consumidor(t, separar(l, s).map(norm)); }
+    };
+    for (;;) {
+      const {done, value} = await rd.read(); if (done) break;
+      lidos += value.length; resto += dec.decode(value, {stream: true});
+      const partes = resto.split(/\r?\n/); resto = partes.pop(); for (const p of partes) linha(p);
+      if (!cons && nLinha > 15) { rd.cancel(); break; }
+      if (lidos - ultimo > 4e6) { ultimo = lidos; prog(lidos / file.size); }
+    }
+    resto += dec.decode(); if (resto) linha(resto);
+    return cons ? [{...cons.fim(), origem: nome}] : [];
+  }
+  function lerExcel(buf, nome, prog) {
+    prog(0.05);
+    const wb = XLSX.read(buf, {type: "array", cellDates: true, dense: true}); buf = null;
+    const out = [], nomes = wb.SheetNames;
+    nomes.forEach((sn, idx) => {
+      const ws = wb.Sheets[sn]; const data = ws["!data"] || (Array.isArray(ws) ? ws : null);
+      const linhas = data || XLSX.utils.sheet_to_json(ws, {header: 1, raw: true, defval: null, blankrows: false});
+      const val = r => data ? (r || []).map(cel => cel == null ? null : cel.v) : (r || []);
+      let cons = null;
+      for (let h = 0; h < Math.min(15, linhas.length) && !cons; h++) {
+        const cols = val(linhas[h]).map(norm), t = identificar(cols);
+        if (t) { cons = consumidor(t, cols); for (let i = h + 1; i < linhas.length; i++) { if (linhas[i]) cons.add(val(linhas[i])); if (i % 50000 === 0) prog((idx + i / linhas.length) / nomes.length); } }
+      }
+      if (cons) out.push({...cons.fim(), origem: nome + (nomes.length > 1 ? " › " + sn : "")});
+      delete wb.Sheets[sn];
+    });
+    return out;
+  }
+  self.onmessage = async ev => {
+    const {id, nome, file, buf} = ev.data, prog = p => self.postMessage({id, prog: p});
+    try { const blocos = /\.(csv|txt)$/i.test(nome) ? await lerCsv(file, nome, prog) : lerExcel(buf, nome, prog); self.postMessage({id, blocos}); }
+    catch (e) { self.postMessage({id, erro: String(e && e.message || e)}); }
+  };
 }
-const ehTotal = (row, cols) => { const i = cols.indexOf("isgrandtotalrowtotal"); if (i < 0) return false; const v = row[i]; return v === true || /^(true|1|verdadeiro)$/i.test(String(v ?? "")); };
+const XLSX_URL = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+let leitor = null, seqId = 0; const pend = new Map();
+function criaLeitor() {
+  const src = `importScripts(${JSON.stringify(XLSX_URL)});(${workerMain.toString()})();`;
+  const w = new Worker(URL.createObjectURL(new Blob([src], {type: "text/javascript"})));
+  w.onmessage = ev => { const p = pend.get(ev.data.id); if (!p) return;
+    if ("prog" in ev.data) return p.prog(ev.data.prog);
+    pend.delete(ev.data.id); ev.data.erro ? p.falha(new Error(ev.data.erro)) : p.ok(ev.data.blocos); };
+  w.onerror = e => { for (const p of pend.values()) p.falha(new Error(e.message || "falha no leitor")); pend.clear(); leitor = null; };
+  return w;
+}
+async function lerArquivo(it, prog) {
+  leitor = leitor || criaLeitor();
+  const id = ++seqId, msg = {id, nome: it.nome}, transf = [];
+  if (/\.(csv|txt)$/i.test(it.nome)) msg.file = it.handle ? await it.handle.getFile() : it.arquivo;
+  else { msg.buf = await pasta.lerConteudo(it); transf.push(msg.buf); }
+  return new Promise((ok, falha) => { pend.set(id, {ok, falha, prog}); leitor.postMessage(msg, transf); });
+}
+const NOMES = {impl: "Implantações", fatDir: "Faturamento direto", fatInd: "Faturamento indireto", arrec: "Arrecadação"};
+const fmtMB = b => (b / 1048576).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + " MB";
 
 /* ---------- dados ---------- */
-let BASE = null; // {impl: Map mat -> {ref,cat,tipo,serv}, fatDir:[], fatInd:[], arrec:[]}
+let BASE = null; // {impl: Map mat -> {ref,cat,tipo,serv}, fatDir:[[m,k,f,q]], fatInd:[[m,k,f]], arrec:[[m,k,v]]}
 let grafs = {};
 async function processa(r) {
-  const st = $("#status"); st.className = ""; st.textContent = "Lendo " + r.arquivos.length + " arquivo(s) de “" + r.pasta + "”…";
-  const blocos = [], ignorados = [];
-  for (const it of r.arquivos) {
-    try { st.textContent = "Lendo " + it.nome + "…"; await new Promise(z => setTimeout(z));
-      const b = lerPlanilhas(await pasta.lerConteudo(it), it.nome); b.length ? blocos.push(...b) : ignorados.push(it.nome);
-    } catch (e) { ignorados.push(it.nome + " (erro)"); }
+  const st = $("#status"); st.className = "";
+  const arqs = [...r.arquivos].sort((a, b) => a.tamanho - b.tamanho);
+  const totalB = arqs.reduce((s, a) => s + a.tamanho, 0) || 1; let feitoB = 0;
+  const blocos = [], ignorados = [], t0 = performance.now();
+  for (const it of arqs) {
+    const mostra = p => { st.textContent = `Lendo ${it.nome} (${fmtMB(it.tamanho)}) · ${Math.round((feitoB + it.tamanho * Math.min(p, 1)) / totalB * 100)}% do total`; };
+    mostra(0);
+    try { const b = await lerArquivo(it, mostra); b.length ? blocos.push(...b) : ignorados.push(it.nome); }
+    catch (e) { ignorados.push(it.nome + " (erro: " + e.message + ")"); }
+    feitoB += it.tamanho;
   }
   montarBase(blocos);
-  $("#arqs").innerHTML = blocos.map(b => `<span class="selo ok">${TIPOS[b.tipo].nome}: ${b.origem} · ${fmtN(b.linhas.length)} linhas</span>`).join("")
+  $("#arqs").innerHTML = blocos.map(b => `<span class="selo ok">${NOMES[b.tipo]}: ${b.origem} · ${fmtN(b.linhas)} linhas</span>`).join("")
     + ignorados.map(n => `<span class="selo at">Não reconhecido: ${n}</span>`).join("")
-    + Object.keys(TIPOS).filter(t => !blocos.some(b => b.tipo === t)).map(t => `<span class="selo at">Faltando: ${TIPOS[t].nome}</span>`).join("");
+    + Object.keys(NOMES).filter(t => !blocos.some(b => b.tipo === t)).map(t => `<span class="selo at">Faltando: ${NOMES[t]}</span>`).join("");
   if (!BASE.impl.size) { st.className = "erro"; st.textContent = "Não encontrei implantações VCG. Confira se o arquivo tem as colunas MATRICULA, Referencia e Execção."; return; }
-  st.textContent = `Pasta “${r.pasta}” · ${fmtN(BASE.impl.size)} matrículas VCG`;
+  st.textContent = `Pasta “${r.pasta}” · ${fmtN(BASE.impl.size)} matrículas VCG · ${fmtMB(totalB)} lidos em ${((performance.now() - t0) / 1000).toFixed(1).replace(".", ",")} s`;
   preencherFiltros(); render();
 }
 function montarBase(blocos) {
   const impl = new Map(), fatDir = [], fatInd = [], arrec = [];
   for (const b of blocos) {
-    const c = n => acharCol(b.cols, n);
-    if (b.tipo === "impl") {
-      const iM = c("matricula"), iR = c("referencia"), iE = c("execcao|execucao|exec"), iC = c("categoria"), iT = c("tipoos"), iS = c("servico");
-      for (const row of b.linhas) {
-        if (ehTotal(row, b.cols) || norm(row[iE]) !== "vcg") continue;
-        const m = chaveMat(row[iM]), ref = ym(row[iR]); if (!m || !ref) continue;
-        const ant = impl.get(m);
-        if (!ant || ref < ant.ref) impl.set(m, {ref, cat: row[iC] ?? "—", tipo: row[iT] ?? "—", serv: row[iS] ?? "—"});
-      }
-    } else if (b.tipo === "fatDir") {
-      const iM = c("numligacao"), iA = c("anomes"), iRf = c("referencia"), iF = c("faturamentobrutodiretaagua"), iQ = c("qtdecofatagua");
-      for (const row of b.linhas) { if (ehTotal(row, b.cols)) continue;
-        const k = ym(iA >= 0 ? row[iA] : row[iRf]) ?? ym(row[iRf]); fatDir.push([chaveMat(row[iM]), k, num(row[iF]), num(row[iQ])]); }
-    } else if (b.tipo === "fatInd") {
-      const iM = c("numligacao"), iA = c("anomes"), iRf = c("referencia"), iD = c("dscclasse"), iF = c("faturamentobrutoindiretaagua");
-      for (const row of b.linhas) { if (ehTotal(row, b.cols) || norm(row[iD]) !== "ligacoesdeagua") continue;
-        const k = ym(iA >= 0 ? row[iA] : row[iRf]) ?? ym(row[iRf]); fatInd.push([chaveMat(row[iM]), k, num(row[iF])]); }
-    } else if (b.tipo === "arrec") {
-      const iM = c("nligacao|noligacao|numligacao"), iD = c("datacredito"), iV = c("valautenticado");
-      for (const row of b.linhas) arrec.push([chaveMat(row[iM]), ym(row[iD]), num(row[iV])]);
-    }
+    if (b.tipo === "impl") { for (const [m, ref, cat, tipo, serv] of b.dados) { const a = impl.get(m); if (!a || ref < a.ref) impl.set(m, {ref, cat, tipo, serv}); } }
+    else { const alvo = {fatDir, fatInd, arrec}[b.tipo]; for (const d of b.dados) alvo.push(d); }
   }
-  BASE = {impl, fatDir, fatInd, arrec};
+  // guarda só o que cruza com as implantações (libera memória)
+  const f = a => a.filter(d => impl.has(d[0]));
+  BASE = {impl, fatDir: f(fatDir), fatInd: f(fatInd), arrec: f(arrec)};
 }
 function opcoes(sel, vals) { const v = sel.value; sel.innerHTML = `<option value="">Todos</option>` + vals.map(x => `<option>${x}</option>`).join(""); sel.value = vals.includes(v) ? v : ""; }
 function preencherFiltros() {
