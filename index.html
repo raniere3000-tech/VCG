@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evolução VCG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="assets/pasta-conectada.js"></script>
+<style>
+:root{--navy:#102840;--blue:#176b9c;--cyan:#16a5b8;--ink:#1f2d3d;--muted:#64748b;--line:#dbe4ec;--bg:#f3f6f9;
+--preto:#05050D;--marinho:#1A2740;--azul:#394D73;--azul-claro:#49668C;--tint:#e7f0f6;--zebra:#f7fafc;--laranja:#E8710A;--laranja-texto:#C2560C;
+--ok-fundo:#dcfce7;--ok-texto:#166534;--atencao-fundo:#ffedd5;--atencao-borda:#f59e0b;--atencao-texto:#9a3412;--graf-anterior:#A7B5CB}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans','Segoe UI',Arial,sans-serif;font-size:14px}
+header{background:linear-gradient(120deg,#102840,#174f70);color:#fff;padding:18px 24px}
+header .eyebrow{color:#9fe1e7;font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+header h1{margin:4px 0 12px;font-size:22px}
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.22)}
+header label{color:#c8d6e5;font-size:12px;display:flex;flex-direction:column;gap:2px}
+header select{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:6px;padding:5px 8px;font:inherit;min-width:140px}
+header select option{color:var(--ink)}
+#status{color:#bfe0eb;font-size:12px;margin-top:8px}
+#status.erro{color:#fca5a5}
+main{padding:18px 24px;max-width:1400px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:15px;color:var(--marinho)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-top:3px solid var(--marinho);border-radius:8px;padding:12px}
+.kpi .r{color:var(--azul-claro);font-size:12px}
+.kpi .v{font-family:'IBM Plex Sans Condensed',sans-serif;font-size:22px;font-weight:600;color:var(--preto);margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}main,header{padding:14px 16px}}
+.graf{position:relative;height:280px}
+.tab-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-family:'IBM Plex Sans Condensed',sans-serif}
+th{background:var(--marinho);color:#fff;font-weight:600;padding:7px 9px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody tr:nth-child(even){background:var(--zebra)}
+tbody tr:hover{background:var(--tint)}
+tfoot td{background:var(--tint);font-weight:600}
+.neg{color:var(--laranja-texto)}
+.arq{display:flex;flex-wrap:wrap;gap:6px}
+.selo{border-radius:999px;padding:3px 10px;font-size:12px}
+.selo.ok{background:var(--ok-fundo);color:var(--ok-texto)}
+.selo.at{background:var(--atencao-fundo);color:var(--atencao-texto);border:1px solid var(--atencao-borda)}
+.nota{color:var(--azul-claro);font-size:12px;margin:6px 0 0}
+#vazio{text-align:center;color:var(--muted);padding:50px 10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">Águas do Rio · Superintendência Interior</div>
+  <h1>Evolução VCG — implantações, faturamento e arrecadação</h1>
+  <div class="barra">
+    <button class="btn" id="btnPasta">📁 Conectar pasta</button>
+    <button class="btn" id="btnClassico" style="display:none">Modo alternativo</button>
+    <label>Categoria<select id="fCat"></select></label>
+    <label>Tipo OS<select id="fTipo"></select></label>
+    <label>Serviço<select id="fServ"></select></label>
+    <label>Mês implantação<select id="fRef"></select></label>
+  </div>
+  <div id="status">Conecte a pasta com os arquivos de Implantação, Faturamento direto, Faturamento indireto e Arrecadação.</div>
+</header>
+<main>
+  <div id="vazio">Nenhum dado carregado ainda.</div>
+  <div id="conteudo" style="display:none">
+    <div class="card"><h2>Arquivos identificados</h2><div class="arq" id="arqs"></div>
+      <p class="nota">Regras: implantações com Execução = VCG, matrícula com a referência mais antiga. Faturamento e arrecadação contam a partir do mês da implantação (≥). Indireto só DSC_CLASSE = LIGAÇÕES DE ÁGUA. Arrecadação pelo mês da Data Crédito, soma de Val. Autenticado.</p></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card"><h2>Clientes e economias faturadas por mês</h2><div class="graf"><canvas id="gCli"></canvas></div></div>
+      <div class="card"><h2>Faturamento direto, indireto e arrecadação (R$)</h2><div class="graf"><canvas id="gVal"></canvas></div></div>
+    </div>
+    <div class="card"><h2>Evolução mês a mês</h2><div class="tab-wrap"><table id="tab"></table></div></div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const norm = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const chaveMat = v => { const d = String(v ?? "").replace(/\.0+$/, "").replace(/\D/g, "").replace(/^0+/, ""); return d || null; };
+const MESES = {jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12,feb:2,apr:4,may:5,aug:8,sep:9,oct:10,dec:12};
+function ym(v) {
+  if (v == null || v === "") return null;
+  if (v instanceof Date && !isNaN(v)) return v.getFullYear() * 100 + v.getMonth() + 1;
+  if (typeof v === "number") {
+    if (v > 190001 && v < 210013) return Math.floor(v);                       // 202605
+    if (v > 20000 && v < 80000) { const d = XLSX.SSF.parse_date_code(v); return d.y * 100 + d.m; } // serial Excel
+    return null;
+  }
+  const s = String(v).trim().toLowerCase();
+  let m;
+  if ((m = s.match(/^(\d{4})[-\/]?(\d{1,2})$/))) return +m[1] * 100 + +m[2];              // 2026-05 / 202605
+  if ((m = s.match(/^(\d{1,2})[-\/](\d{4})$/))) return +m[2] * 100 + +m[1];               // 05/2026
+  if ((m = s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})/))) { const a = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return a * 100 + +m[2]; } // dd/mm/aaaa
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return +m[1] * 100 + +m[2];
+  if ((m = s.match(/^([a-zç]{3})[a-zç]*[-\/ ]+(?:de )?(\d{2,4})$/)) && MESES[m[1]]) { const a = +m[2] < 100 ? 2000 + +m[2] : +m[2]; return a * 100 + MESES[m[1]]; }
+  return null;
+}
+const num = v => { if (typeof v === "number") return v; if (v == null || v === "") return 0;
+  let s = String(v).replace(/[R$\s]/g, ""); if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); const n = parseFloat(s); return isNaN(n) ? 0 : n; };
+const rotMes = k => k ? String(k % 100).padStart(2, "0") + "/" + Math.floor(k / 100) : "—";
+const fmtN = n => n.toLocaleString("pt-BR", {maximumFractionDigits: 0});
+const fmtR = n => n.toLocaleString("pt-BR", {style: "currency", currency: "BRL", maximumFractionDigits: 0});
+
+/* ---------- identificação pelas colunas ---------- */
+const TIPOS = {
+  impl: {nome: "Implantações", exige: ["matricula", "referencia", "execcao|execucao|exec"]},
+  fatInd: {nome: "Faturamento indireto", exige: ["numligacao", "dscclasse", "faturamentobrutoindiretaagua"]},
+  fatDir: {nome: "Faturamento direto", exige: ["numligacao", "faturamentobrutodiretaagua", "qtdecofatagua"], proibe: ["dscclasse"]},
+  arrec: {nome: "Arrecadação", exige: ["nligacao|noligacao|numligacao", "datacredito", "valautenticado"]},
+};
+function acharCol(cols, alt) { const ops = alt.split("|"); return cols.findIndex(c => ops.some(o => c === o)) >= 0 ? cols.findIndex(c => ops.some(o => c === o)) : cols.findIndex(c => ops.some(o => c.startsWith(o))); }
+function identificar(cols) {
+  for (const [t, d] of Object.entries(TIPOS)) {
+    if (d.proibe && d.proibe.some(p => cols.includes(p))) continue;
+    if (d.exige.every(e => acharCol(cols, e) >= 0)) return t;
+  }
+  return null;
+}
+function lerPlanilhas(buf, nome) {
+  const out = [];
+  let wb;
+  if (/\.(csv|txt)$/i.test(nome)) {
+    let txt = new TextDecoder("utf-8").decode(buf);
+    if (txt.includes("\uFFFD")) txt = new TextDecoder("windows-1252").decode(buf);
+    wb = XLSX.read(txt.replace(/^\uFEFF/, ""), {type: "string", raw: true, dense: true});
+  } else wb = XLSX.read(buf, {type: "array", cellDates: true, dense: true});
+  for (const sn of wb.SheetNames) {
+    const linhas = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header: 1, raw: true, defval: null, blankrows: false});
+    for (let h = 0; h < Math.min(15, linhas.length); h++) {
+      const cols = (linhas[h] || []).map(norm); const t = identificar(cols);
+      if (t) { out.push({tipo: t, origem: nome + (wb.SheetNames.length > 1 ? " › " + sn : ""), cols, linhas: linhas.slice(h + 1)}); break; }
+    }
+  }
+  return out;
+}
+const ehTotal = (row, cols) => { const i = cols.indexOf("isgrandtotalrowtotal"); if (i < 0) return false; const v = row[i]; return v === true || /^(true|1|verdadeiro)$/i.test(String(v ?? "")); };
+
+/* ---------- dados ---------- */
+let BASE = null; // {impl: Map mat -> {ref,cat,tipo,serv}, fatDir:[], fatInd:[], arrec:[]}
+let grafs = {};
+async function processa(r) {
+  const st = $("#status"); st.className = ""; st.textContent = "Lendo " + r.arquivos.length + " arquivo(s) de “" + r.pasta + "”…";
+  const blocos = [], ignorados = [];
+  for (const it of r.arquivos) {
+    try { st.textContent = "Lendo " + it.nome + "…"; await new Promise(z => setTimeout(z));
+      const b = lerPlanilhas(await pasta.lerConteudo(it), it.nome); b.length ? blocos.push(...b) : ignorados.push(it.nome);
+    } catch (e) { ignorados.push(it.nome + " (erro)"); }
+  }
+  montarBase(blocos);
+  $("#arqs").innerHTML = blocos.map(b => `<span class="selo ok">${TIPOS[b.tipo].nome}: ${b.origem} · ${fmtN(b.linhas.length)} linhas</span>`).join("")
+    + ignorados.map(n => `<span class="selo at">Não reconhecido: ${n}</span>`).join("")
+    + Object.keys(TIPOS).filter(t => !blocos.some(b => b.tipo === t)).map(t => `<span class="selo at">Faltando: ${TIPOS[t].nome}</span>`).join("");
+  if (!BASE.impl.size) { st.className = "erro"; st.textContent = "Não encontrei implantações VCG. Confira se o arquivo tem as colunas MATRICULA, Referencia e Execção."; return; }
+  st.textContent = `Pasta “${r.pasta}” · ${fmtN(BASE.impl.size)} matrículas VCG`;
+  preencherFiltros(); render();
+}
+function montarBase(blocos) {
+  const impl = new Map(), fatDir = [], fatInd = [], arrec = [];
+  for (const b of blocos) {
+    const c = n => acharCol(b.cols, n);
+    if (b.tipo === "impl") {
+      const iM = c("matricula"), iR = c("referencia"), iE = c("execcao|execucao|exec"), iC = c("categoria"), iT = c("tipoos"), iS = c("servico");
+      for (const row of b.linhas) {
+        if (ehTotal(row, b.cols) || norm(row[iE]) !== "vcg") continue;
+        const m = chaveMat(row[iM]), ref = ym(row[iR]); if (!m || !ref) continue;
+        const ant = impl.get(m);
+        if (!ant || ref < ant.ref) impl.set(m, {ref, cat: row[iC] ?? "—", tipo: row[iT] ?? "—", serv: row[iS] ?? "—"});
+      }
+    } else if (b.tipo === "fatDir") {
+      const iM = c("numligacao"), iA = c("anomes"), iRf = c("referencia"), iF = c("faturamentobrutodiretaagua"), iQ = c("qtdecofatagua");
+      for (const row of b.linhas) { if (ehTotal(row, b.cols)) continue;
+        const k = ym(iA >= 0 ? row[iA] : row[iRf]) ?? ym(row[iRf]); fatDir.push([chaveMat(row[iM]), k, num(row[iF]), num(row[iQ])]); }
+    } else if (b.tipo === "fatInd") {
+      const iM = c("numligacao"), iA = c("anomes"), iRf = c("referencia"), iD = c("dscclasse"), iF = c("faturamentobrutoindiretaagua");
+      for (const row of b.linhas) { if (ehTotal(row, b.cols) || norm(row[iD]) !== "ligacoesdeagua") continue;
+        const k = ym(iA >= 0 ? row[iA] : row[iRf]) ?? ym(row[iRf]); fatInd.push([chaveMat(row[iM]), k, num(row[iF])]); }
+    } else if (b.tipo === "arrec") {
+      const iM = c("nligacao|noligacao|numligacao"), iD = c("datacredito"), iV = c("valautenticado");
+      for (const row of b.linhas) arrec.push([chaveMat(row[iM]), ym(row[iD]), num(row[iV])]);
+    }
+  }
+  BASE = {impl, fatDir, fatInd, arrec};
+}
+function opcoes(sel, vals) { const v = sel.value; sel.innerHTML = `<option value="">Todos</option>` + vals.map(x => `<option>${x}</option>`).join(""); sel.value = vals.includes(v) ? v : ""; }
+function preencherFiltros() {
+  const u = f => [...new Set([...BASE.impl.values()].map(f).map(String))].sort();
+  opcoes($("#fCat"), u(x => x.cat)); opcoes($("#fTipo"), u(x => x.tipo)); opcoes($("#fServ"), u(x => x.serv));
+  const refs = [...new Set([...BASE.impl.values()].map(x => x.ref))].sort();
+  const s = $("#fRef"), v = s.value; s.innerHTML = `<option value="">Todos</option>` + refs.map(r => `<option value="${r}">${rotMes(r)}</option>`).join(""); s.value = v;
+}
+function render() {
+  const fc = $("#fCat").value, ft = $("#fTipo").value, fs = $("#fServ").value, fr = $("#fRef").value;
+  const sel = new Map();
+  for (const [m, x] of BASE.impl) if ((!fc || String(x.cat) === fc) && (!ft || String(x.tipo) === ft) && (!fs || String(x.serv) === fs) && (!fr || x.ref == fr)) sel.set(m, x.ref);
+  const M = new Map(); const g = k => { if (!M.has(k)) M.set(k, {impl: 0, cli: new Set(), eco: 0, fd: 0, fi: 0, ar: 0}); return M.get(k); };
+  for (const ref of sel.values()) g(ref).impl++;
+  for (const [m, k, f, q] of BASE.fatDir) { const ref = sel.get(m); if (ref == null || k == null || k < ref) continue; const o = g(k); o.fd += f; o.eco += q; if (f > 0) o.cli.add(m); }
+  for (const [m, k, f] of BASE.fatInd) { const ref = sel.get(m); if (ref == null || k == null || k < ref) continue; g(k).fi += f; }
+  for (const [m, k, v] of BASE.arrec) { const ref = sel.get(m); if (ref == null || k == null || k < ref) continue; g(k).ar += v; }
+  const meses = [...M.keys()].sort((a, b) => a - b); let acum = 0;
+  const linhas = meses.map(k => { const o = M.get(k); acum += o.impl; return {k, impl: o.impl, acum, cli: o.cli.size, eco: o.eco, fd: o.fd, fi: o.fi, ar: o.ar}; });
+  const tot = linhas.reduce((t, l) => (t.impl += l.impl, t.fd += l.fd, t.fi += l.fi, t.ar += l.ar, t), {impl: 0, fd: 0, fi: 0, ar: 0});
+  const ult = [...linhas].reverse().find(l => l.cli) || {cli: 0, eco: 0, k: null};
+  const cliTot = new Set(); for (const [m, k, f] of BASE.fatDir) { const ref = sel.get(m); if (ref != null && k >= ref && f > 0) cliTot.add(m); }
+  $("#vazio").style.display = "none"; $("#conteudo").style.display = "";
+  $("#kpis").innerHTML = [
+    ["Matrículas implantadas (VCG)", fmtN(sel.size)],
+    ["Já faturadas após implantação", fmtN(cliTot.size) + (sel.size ? ` (${(cliTot.size / sel.size * 100).toFixed(1).replace(".", ",")}%)` : "")],
+    ["Clientes faturados · " + rotMes(ult.k), fmtN(ult.cli)],
+    ["Economias faturadas · " + rotMes(ult.k), fmtN(ult.eco)],
+    ["Faturamento direto acumulado", fmtR(tot.fd)],
+    ["Faturamento indireto acumulado", fmtR(tot.fi)],
+    ["Arrecadação acumulada", fmtR(tot.ar)],
+    ["Arrecadação ÷ fat. direto", tot.fd ? (tot.ar / tot.fd * 100).toFixed(1).replace(".", ",") + "%" : "—"],
+  ].map(([r, v]) => `<div class="kpi"><div class="r">${r}</div><div class="v">${v}</div></div>`).join("");
+  const cel = (v, f) => `<td class="${v < 0 ? "neg" : ""}">${f(v)}</td>`;
+  $("#tab").innerHTML = `<thead><tr><th>Mês</th><th>Implantações no mês</th><th>Implantações acumuladas</th><th>Clientes faturados</th><th>Economias faturadas</th><th>Fat. bruto direto</th><th>Fat. bruto indireto</th><th>Arrecadação</th><th>Arrec. ÷ fat. direto</th></tr></thead><tbody>`
+    + linhas.map(l => `<tr><td>${rotMes(l.k)}</td>${cel(l.impl, fmtN)}${cel(l.acum, fmtN)}${cel(l.cli, fmtN)}${cel(l.eco, fmtN)}${cel(l.fd, fmtR)}${cel(l.fi, fmtR)}${cel(l.ar, fmtR)}<td>${l.fd ? (l.ar / l.fd * 100).toFixed(1).replace(".", ",") + "%" : "—"}</td></tr>`).join("")
+    + `</tbody><tfoot><tr><td>Total</td>${cel(tot.impl, fmtN)}<td></td><td></td><td></td>${cel(tot.fd, fmtR)}${cel(tot.fi, fmtR)}${cel(tot.ar, fmtR)}<td>${tot.fd ? (tot.ar / tot.fd * 100).toFixed(1).replace(".", ",") + "%" : "—"}</td></tr></tfoot>`;
+  const lab = linhas.map(l => rotMes(l.k));
+  const base = {responsive: true, maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+    plugins: {legend: {labels: {color: "#1f2d3d", boxWidth: 12}}, tooltip: {backgroundColor: "#05050D", borderColor: "#394D73", borderWidth: 1}},
+    scales: {x: {grid: {color: "#dbe4ec"}, ticks: {color: "#1f2d3d"}}, y: {grid: {color: "#dbe4ec"}, ticks: {color: "#1f2d3d"}, beginAtZero: true}}};
+  Object.values(grafs).forEach(c => c.destroy());
+  grafs.cli = new Chart($("#gCli"), {data: {labels: lab, datasets: [
+    {type: "bar", label: "Clientes faturados", data: linhas.map(l => l.cli), backgroundColor: "#1A2740"},
+    {type: "bar", label: "Economias faturadas", data: linhas.map(l => l.eco), backgroundColor: "#A7B5CB"},
+    {type: "line", label: "Implantações acumuladas", data: linhas.map(l => l.acum), borderColor: "#16a5b8", backgroundColor: "#16a5b8", tension: .25}]}, options: base});
+  grafs.val = new Chart($("#gVal"), {data: {labels: lab, datasets: [
+    {type: "bar", label: "Fat. direto", data: linhas.map(l => l.fd), backgroundColor: "#1A2740"},
+    {type: "bar", label: "Fat. indireto", data: linhas.map(l => l.fi), backgroundColor: "#A7B5CB"},
+    {type: "line", label: "Arrecadação", data: linhas.map(l => l.ar), borderColor: "#E8710A", backgroundColor: "#E8710A", tension: .25}]},
+    options: {...base, plugins: {...base.plugins, tooltip: {...base.plugins.tooltip, callbacks: {label: c => c.dataset.label + ": " + fmtR(c.parsed.y)}}}}});
+}
+
+/* ---------- pasta ---------- */
+const pasta = criaPastaConectada({escopo: "vcg_evolucao", extensoes: [".csv", ".xlsx", ".xls", ".xlsb"]});
+pasta.aoAvisar = (t, erro) => { const s = $("#status"); s.textContent = t; s.className = erro ? "erro" : ""; if (erro) $("#btnClassico").style.display = ""; };
+$("#btnPasta").onclick = async () => { const r = await pasta.escolher(); if (r) processa(r); };
+$("#btnClassico").onclick = async () => { const r = await pasta.escolherClassico(); if (r) processa(r); };
+if (!pasta.suportado()) $("#btnClassico").style.display = "";
+["#fCat", "#fTipo", "#fServ", "#fRef"].forEach(s => $(s).onchange = () => BASE && render());
+pasta.reconectarAoAbrir(processa, "#btnPasta");
+</script>
+</body>
+</html>
