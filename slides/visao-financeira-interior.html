@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Visão financeira · Interior</title>
+<style>
+body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#141a8c;background:#fff}
+.s{width:1600px;height:900px;box-sizing:border-box;padding:40px 54px;position:relative}
+h1{margin:0;font-size:50px;font-weight:800}h1 i{font-family:Georgia,serif}
+.logo{position:absolute;right:54px;top:36px;font-size:48px;font-weight:700;letter-spacing:-2px}
+.sub{font-size:20px;margin:8px 0 14px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.c{border-radius:8px;padding:14px 16px;height:112px;box-sizing:border-box}
+.c.d{background:#141a8c;color:#fff}.c.l{border:2px dashed #9aa0c8}
+.c .t{font-size:16px;font-weight:700}.c .v{font-size:28px;font-weight:800;margin:8px 0 2px}
+.c .n{font-size:13px}.pos{color:#0a8a5a}.neg{color:#c0392b}.c.d .pos{color:#5ff0c8}
+.tag{float:right;background:#ffe100;color:#141a8c;font-size:12px;font-weight:700;padding:3px 10px;border-radius:10px}
+h2{font-size:20px;margin:16px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{background:#141a8c;color:#fff;text-align:right;padding:6px 10px}th:first-child{text-align:left}
+td{padding:3.5px 10px;border-bottom:1px solid #e3e5ef;text-align:right}td:first-child{text-align:left}
+tr.g td{background:#e3e5f3;font-weight:700}tr.t td{background:#9eefe5;font-weight:700}
+td.i{padding-left:24px}td.ii{padding-left:40px}
+.f{position:absolute;bottom:26px;left:54px;font-size:11.5px}
+</style></head><body><div class="s">
+<h1>Visão financeira · <i>Interior</i></h1><div class="logo">aegea</div>
+<div class="sub">Superintendência Interior · orçado (RF3T26) x realizado · nov/26</div>
+<div class="cards">
+<div class="c d"><div class="t">Faturamento bruto</div><div class="v">R$ 12,04 mi</div><div class="n">Orçado R$ 10,34 mi · <b class="pos">+R$ 1,70 mi (+16,5%)</b></div></div>
+<div class="c d"><div class="t">Economias faturadas (água)</div><div class="v">83.871</div><div class="n">Orçado 80.305 · <b class="pos">+3.566 (+4,4%)</b></div></div>
+<div class="c d"><div class="t">Faturamento líquido c/ reajuste</div><div class="v">R$ 11,63 mi</div><div class="n">Orçado R$ 10,23 mi · <b class="pos">+R$ 1,40 mi (+13,7%)</b></div></div>
+<div class="c l"><span class="tag">A preencher</span><div class="t">Arrecadação</div><div class="n" style="margin-top:40px">Real. x orçado · % e desvio</div></div>
+</div>
+<h2>DRE · orçado x realizado</h2>
+<table><tr><th>Indicador</th><th>Orçado</th><th>Realizado</th><th>Desvio</th><th>Desvio %</th><th>% real.</th></tr>
+<tbody id="dre"></tbody></table>
+<h2>Arrecadação · orçado x realizado</h2>
+<table><tr><th>Indicador</th><th>Orçado</th><th>Realizado</th><th>Desvio</th><th>Desvio %</th><th>% real.</th></tr>
+<tr><td>Clientes / economias pagantes · faturas pagas · arrecadação total (R$)</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></table>
+<div class="f">Fonte: DRE da superintendência Interior; orçado RF3T26. Desvio = realizado − orçado; % real. = realizado ÷ orçado. Linhas com — a preencher. Valores em R$, exceto quantidades, volumes (m³) e médias.</div>
+</div>
+<script>
+// [nome, realizado, orçado, classe, formato]  formato: r=R$, q=qtd, d=2 casas
+const R=[
+["Faturamento bruto",12041807.69,10339048.67,"t","r"],
+["Diretas totais",10225308.08,9582803.60,"g","r"],
+["Diretas água",9758828.17,9094582.85,"i","r"],
+["Diretas esgoto",466479.91,488220.75,"i","r"],
+["Indiretas totais",1816499.61,756245.07,"g","r"],
+["Corte de água",455007.55,224685.02,"ii","r"],
+["Religações",203957.59,123210.75,"ii","r"],
+["Ligações de água",249803.30,92898.25,"ii","r"],
+["Sanções",900526.04,293247.39,"ii","r"],
+["Outros (água, venda/análise, esgoto)",7204.83,-17257.18,"ii","r"],
+["Cancelamento",-413653.05,-112441.27,"","r"],
+["Faturamento líquido c/ reajuste",11628146.01,10226607.40,"t","r"],
+["Economias faturadas água / esgoto (qtd.)",[83871,5104],[80304.62,4974],"","q2"],
+["Volume faturado água (m³)",1343995,1513232.02,"","q"],
+["Volume médio água (m³/eco.)",16.02,18.84,"","d"],
+["Tarifa média água (R$/m³)",7.26,6.01,"","d"],
+];
+const nf=(v,f)=>f=="d"?v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}):Math.round(v).toLocaleString("pt-BR");
+const sg=(v,n)=>((n??parseFloat(String(v).replace(/\./g,"").replace(",",".")))>0?"+":"")+v;
+let h="";for(const[n,re,or,c,f] of R){
+ if(f=="q2"){h+=`<tr><td>${n}</td><td>${nf(or[0])} / ${nf(or[1])}</td><td>${nf(re[0])} / ${nf(re[1])}</td><td class="pos">${sg(nf(re[0]-or[0]))} / ${sg(nf(re[1]-or[1]))}</td><td>${sg(((re[0]/or[0]-1)*100).toFixed(1).replace(".",","))}% / ${sg(((re[1]/or[1]-1)*100).toFixed(1).replace(".",","))}%</td><td>${(re[0]/or[0]*100).toFixed(1).replace(".",",")}%</td></tr>`;continue}
+ const d=re-or,good=n=="Cancelamento"?d>0:d>0, p=or?Math.abs(re/or)*100:null;
+ const dp=or>0?((re/or-1)*100):null;
+ h+=`<tr class="${c=="t"||c=="g"?c:""}"><td class="${c}">${n}</td><td>${nf(or,f)}</td><td>${nf(re,f)}</td><td class="${good?"pos":"neg"}">${sg(nf(d,f),d)}</td><td>${dp==null?"—":sg(dp.toFixed(1).replace(".",","),dp)+"%"}</td><td>${p==null||or<0&&re>0?"—":p.toFixed(1).replace(".",",")+"%"}</td></tr>`}
+document.getElementById("dre").innerHTML=h;
+</script></body></html>
